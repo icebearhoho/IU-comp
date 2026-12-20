@@ -56,14 +56,27 @@ Không có job thì trả `404 {"detail": "..."}`.
 Trả `200 {"placements": [...]}` khi job đã `succeeded`; nếu chưa xong thì trả `409`.
 Nên in tọa độ với ít nhất 9 chữ số thập phân.
 
+### `GET /api/v1/jobs/{job_id}/input`
+Trả `200` với đúng `Instance` JSON đầu vào đã gửi cho job (hoặc `404` nếu không tồn tại).
+
 ### `GET /api/v1/jobs`
 Danh sách `Job`, job mới nhất đứng đầu. Không bắt buộc ở bản đầu.
+
+### `GET /api/v1/accessory-templates`
+Trả `200 {"templates": [...]}` gồm 3 mẫu phụ kiện ONE MORE LIFE dùng chung giữa web, backend và app Android: `card-sleeve` (Bao thẻ vải), `coin-pouch` (Ví xu dây rút), `tote` (Túi tote nhỏ).
+
+### Kho mảnh vải dư (SQLite) — `/api/v1/remnants`
+
+Mỗi mảnh vải dư (`Remnant`) gồm: `id`, `label`, `material`, `color`, `length_mm`, `width_mm`, `area_mm2`, `status` (`"available" | "reserved" | "used"`), `measurement_confirmed` (bool), `rectangular_usable` (bool), `job_id` (nullable), `notes` (nullable), `created_at`, `updated_at`, `matches` (tóm tắt số bộ phụ kiện khả thi cho từng mẫu).
+
+- `GET /api/v1/remnants?status=&q=&job_id=` — danh sách mảnh dư mới nhất đứng đầu; hỗ trợ lọc theo trạng thái, tìm kiếm (`label`, `material`, `color`, `notes`), và `job_id`.
+- `POST /api/v1/remnants` — tạo mảnh dư mới, trả `201` kèm `Remnant`.
+- `GET /api/v1/remnants/{remnant_id}` — chi tiết `Remnant` kèm `fits` (toạ độ cắt phụ kiện chi tiết cho từng mẫu); trả `404` nếu không tìm thấy.
+- `PATCH /api/v1/remnants/{remnant_id}` — cập nhật một phần thông tin mảnh dư; trả `200` hoặc `404`.
+- `DELETE /api/v1/remnants/{remnant_id}` — xoá mảnh dư; trả `204` hoặc `404`.
+- `POST /api/v1/remnants/{remnant_id}/fit` — body tuỳ chọn `{"template_id": "..."}`; trả `200 {"remnant_id", "rectangular_usable", "fits": [...]}`. Nếu không đủ chỗ hoặc chưa xác nhận `rectangular_usable: true`, trả `products: 0` kèm `reason` tiếng Việt rõ ràng.
 
 ## Phần web tự làm, backend không cần làm
 
 - Kiểm tra hình học (khe 1 mm, biên, phép quay và dời, định mức từng bộ) chạy ngay trong trình duyệt bằng Web Worker. Backend vẫn nên tự kiểm tra trước khi ghi file, và trả `metrics.valid`.
-- Tính n, WA, tỉ lệ sử dụng vải, cận trên và phần ONE MORE LIFE (phụ kiện từ vải dư).
-
-## Chưa chốt (bàn khi làm mobile)
-
-- `/api/v1/remnants`: kho mảnh vải dư lưu SQLite, dùng cho app Android.
+- Tính n, WA, tỉ lệ sử dụng vải, cận trên và phần ONE MORE LIFE trên phần dư tự do của sơ đồ chính (phụ kiện trên mảnh vải dư hình chữ nhật đã đo dùng `/api/v1/remnants/{id}/fit`).

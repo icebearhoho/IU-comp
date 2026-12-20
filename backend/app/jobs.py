@@ -34,7 +34,7 @@ class JobStore:
         self.solver_cmd = (
             shlex.split(solver_cmd) if solver_cmd else [sys.executable, "-m", "solver.cli"]
         )
-        self.solver_version = "custom" if solver_cmd else VERSION
+        self.solver_version = VERSION if (not solver_cmd or "--run-solver" in solver_cmd) else "custom"
         self.lock = threading.Lock()
         self.pool = ThreadPoolExecutor(max_workers=1)
         self._fail_interrupted()
@@ -74,6 +74,9 @@ class JobStore:
             ]
         return sorted(jobs, key=lambda job: job["created_at"], reverse=True)
 
+    def input_path(self, job_id: str) -> Path:
+        return self.root / job_id / "input.json"
+
     def placements_path(self, job_id: str) -> Path:
         return self.root / job_id / "placements.json"
 
@@ -110,7 +113,12 @@ class JobStore:
             with open(folder / "solver.log", "wb") as log:
                 try:
                     code = subprocess.run(
-                        command, cwd=BACKEND_DIR, stdout=log, stderr=log, timeout=limit
+                        command,
+                        cwd=BACKEND_DIR if BACKEND_DIR.exists() else None,
+                        stdout=log,
+                        stderr=log,
+                        timeout=limit,
+                        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
                     ).returncode
                 except subprocess.TimeoutExpired:
                     pass

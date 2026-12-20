@@ -47,3 +47,36 @@ class JobRequest(Strict):
     time_limit_s: float = Field(default=60, ge=5, le=120)
     seed: int = 42
     label: str | None = Field(default=None, max_length=200)
+
+
+RemnantStatus = Literal["available", "reserved", "used"]
+
+
+class RemnantCreate(Strict):
+    label: str = Field(min_length=1, max_length=120)
+    material: str = Field(min_length=1, max_length=80)
+    color: str = Field(min_length=1, max_length=60)
+    length_mm: float = Field(gt=0, le=50000)
+    width_mm: float = Field(gt=0, le=50000)
+    status: RemnantStatus = "available"
+    measurement_confirmed: bool = False
+    rectangular_usable: bool = False
+    job_id: str | None = Field(default=None, max_length=64)
+    notes: str | None = Field(default=None, max_length=500)
+
+
+class RemnantUpdate(Strict):
+    label: str | None = Field(default=None, min_length=1, max_length=120)
+    material: str | None = Field(default=None, min_length=1, max_length=80)
+    color: str | None = Field(default=None, min_length=1, max_length=60)
+    length_mm: float | None = Field(default=None, gt=0, le=50000)
+    width_mm: float | None = Field(default=None, gt=0, le=50000)
+    status: RemnantStatus | None = None
+    measurement_confirmed: bool | None = None
+    rectangular_usable: bool | None = None
+    job_id: str | None = Field(default=None, max_length=64)
+    notes: str | None = Field(default=None, max_length=500)
+
+
+class RemnantFitRequest(Strict):
+    template_id: str | None = None

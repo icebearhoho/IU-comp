@@ -21,3 +21,11 @@ venv/
 .DS_Store
 Thumbs.db
 .idea/
+
+# Desktop & Mobile build artifacts
+desktop/build/
+desktop/dist/
+desktop/*.spec
+mobile/.expo/
+mobile/dist/
+mobile/.claude/

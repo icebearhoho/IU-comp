@@ -14,8 +14,10 @@
 
 ```
 frontend/   web React + TypeScript + Vite
-backend/    FastAPI và solver
-docs/       tài liệu dùng chung, gồm hợp đồng API giữa hai bên
+backend/    FastAPI, solver và kho mảnh vải dư SQLite
+desktop/    ứng dụng Windows đóng gói (ONE-MORE.exe: WebView2 + FastAPI + solver)
+mobile/     ứng dụng Android (React Native / Expo) dùng chung backend
+docs/       tài liệu dùng chung, gồm hợp đồng API giữa các nền tảng
 .github/    CI
 ```
 
@@ -62,7 +64,9 @@ npm.cmd test
 npm.cmd run build
 ```
 
-Chi tiết backend: [backend/README.md](backend/README.md).
+- **Backend**: xem [backend/README.md](backend/README.md).
+- **Windows Desktop (`.exe`)**: xem [desktop/README.md](desktop/README.md). Chạy `desktop\dist\ONE-MORE\ONE-MORE.exe` hoặc tự đóng gói lại bằng `.\desktop\build_desktop.ps1`.
+- **Android / Mobile (Expo)**: xem [mobile/README.md](mobile/README.md). Chạy `cd mobile && npx expo start` (kết nối chung backend cổng `8000` qua LAN hoặc Android Emulator `10.0.2.2:8000`).
 
 ## Làm việc chung
 
