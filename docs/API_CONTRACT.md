@@ -80,3 +80,12 @@ Mỗi mảnh vải dư (`Remnant`) gồm: `id`, `label`, `material`, `color`, `l
 
 - Kiểm tra hình học (khe 1 mm, biên, phép quay và dời, định mức từng bộ) chạy ngay trong trình duyệt bằng Web Worker. Backend vẫn nên tự kiểm tra trước khi ghi file, và trả `metrics.valid`.
 - Tính n, WA, tỉ lệ sử dụng vải, cận trên và phần ONE MORE LIFE trên phần dư tự do của sơ đồ chính (phụ kiện trên mảnh vải dư hình chữ nhật đã đo dùng `/api/v1/remnants/{id}/fit`).
+
+## Kho vải dư hợp nhất (Digital Fabric Passport & Mobile)
+
+Lưu chung trong SQLite `remnants.sqlite3` cùng thư mục `DATA_DIR`. Không sửa `placements` hay điểm thi.
+
+- Hỗ trợ cả schema Web (`name`, `material`, `color`, `location`, `length`, `width`, `source`) và Mobile (`label`, `length_mm`, `width_mm`, `status`, `measurement_confirmed`, `rectangular_usable`, `job_id`, `notes`).
+- Ràng buộc kích thước: `0 < length ≤ 6000`, `0 < width ≤ 1500` (mm).
+- `used` là trạng thái cuối: `PATCH` đổi từ `used` sang trạng thái khác trả `409 "Mảnh đã sử dụng"`.
+- `GET /api/v1/remnants/{id}` phục vụ tra cứu mã QR (kèm `fits`); `DELETE /api/v1/remnants/{id}` trả `204`.

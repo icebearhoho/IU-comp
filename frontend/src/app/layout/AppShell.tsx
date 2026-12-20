@@ -9,6 +9,10 @@ const NAV = [
   { to: '/', label: 'Bàn giác', end: true },
   { to: '/so-sanh', label: 'So sánh' },
   { to: '/vai-du', label: 'Vải dư' },
+  { to: '/x-ray', label: 'X-Ray' },
+  { to: '/life-pro', label: 'Life Pro' },
+  { to: '/tac-dong', label: 'Impact' },
+  { to: '/kho-vai', label: 'Kho vải' },
 ]
 
 export function AppShell() {

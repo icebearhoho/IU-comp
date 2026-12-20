@@ -1,4 +1,4 @@
-"""Test kho mảnh vải dư (SQLite), /input, /accessory-templates và bộ thử rập phụ kiện."""
+"""Test kho mảnh vải dư (SQLite — Web Passport & Mobile), /input, /accessory-templates và thử rập phụ kiện."""
 import math
 import time
 
@@ -38,6 +38,21 @@ def _assert_valid_rect_fit(pieces: list[dict], length_mm: float, width_mm: float
             assert math.hypot(dx, dy) >= 1.0 - eps
 
 
+def test_remnant_inventory_persists_and_used_is_terminal(tmp_path):
+    client = TestClient(create_app(tmp_path))
+    body = dict(name="Denim A", material="Denim", color="Blue", location="A1", length=170, width=110, source="job1")
+    assert client.post("/api/v1/remnants", json={**body, "length": 0}).status_code == 422
+    row = client.post("/api/v1/remnants", json=body).json()
+    path = "/api/v1/remnants/" + row["id"]
+    assert row["status"] == "available"
+    assert client.patch(path, json={"status": "reserved"}).json()["status"] == "reserved"
+    restarted = TestClient(create_app(tmp_path))
+    assert restarted.get(path).json()["status"] == "reserved"
+    assert restarted.patch(path, json={"status": "used"}).json()["status"] == "used"
+    assert restarted.patch(path, json={"status": "available"}).status_code == 409
+    assert restarted.get("/api/v1/remnants/unknown").status_code == 404
+
+
 def test_job_input_endpoint(tmp_path):
     client = TestClient(create_app(tmp_path))
     resp = client.post("/api/v1/jobs", json=SAMPLE_JOB)
@@ -62,7 +77,7 @@ def test_accessory_templates(tmp_path):
     assert ids == ["card-sleeve", "coin-pouch", "tote"]
 
 
-def test_remnant_crud_and_sqlite_persistence(tmp_path):
+def test_remnant_crud_and_sqlite_persistence_mobile_schema(tmp_path):
     app1 = create_app(tmp_path)
     client1 = TestClient(app1)
 
@@ -83,6 +98,9 @@ def test_remnant_crud_and_sqlite_persistence(tmp_path):
     assert created.status_code == 201, created.text
     rid = created.json()["id"]
     assert created.json()["area_mm2"] == 67200.0
+    assert created.json()["name"] == "Mảnh dư cuối tấm #1"
+    assert created.json()["length"] == 280.0
+    assert created.json()["width"] == 240.0
     assert len(created.json()["matches"]) == 3
 
     listed = client1.get("/api/v1/remnants", params={"status": "available", "q": "Cotton"})
@@ -182,6 +200,6 @@ def test_spa_static_serving(tmp_path):
     client = TestClient(create_app(tmp_path / "data", static_dir=static))
     assert client.get("/").status_code == 200
     assert "ONE MORE" in client.get("/").text
-    assert "ONE MORE" in client.get("/vai-du").text
+    assert "ONE MORE" in client.get("/kho-vai").text
     assert client.get("/hello.txt").text == "world"
     assert client.get("/api/v1/does-not-exist").status_code == 404

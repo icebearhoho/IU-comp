@@ -10,6 +10,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from .jobs import BACKEND_DIR, JobStore
 from .remnants import (
     ACCESSORY_TEMPLATES,
+    RemnantConflictError,
     RemnantStore,
     fit_template_in_rect,
     get_template,
@@ -31,9 +32,13 @@ def create_app(
         allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
         allow_headers=["*"],
     )
-    resolved_data_dir = Path(data_dir) if data_dir is not None else Path(os.getenv("DATA_DIR", BACKEND_DIR / "data"))
+    resolved_data_dir = (
+        Path(data_dir)
+        if data_dir is not None
+        else Path(os.getenv("DATA_DIR", BACKEND_DIR / "data"))
+    )
     store = JobStore(resolved_data_dir, solver_cmd or os.getenv("SOLVER_CMD"))
-    remnants = RemnantStore(resolved_data_dir / "remnants.db")
+    remnants = RemnantStore(resolved_data_dir / "remnants.sqlite3")
 
     @app.exception_handler(RequestValidationError)
     async def invalid_input(request: Request, exc: RequestValidationError):
@@ -52,7 +57,7 @@ def create_app(
     def find_remnant(remnant_id: str, include_fits: bool = True) -> dict:
         item = remnants.get(remnant_id, include_fits=include_fits)
         if item is None:
-            raise HTTPException(404, "Không tìm thấy mảnh vải dư")
+            raise HTTPException(404, "Không tìm thấy mảnh vải")
         return item
 
     @app.get("/api/v1/health")
@@ -108,16 +113,18 @@ def create_app(
 
     @app.patch("/api/v1/remnants/{remnant_id}")
     def update_remnant(remnant_id: str, body: RemnantUpdate):
-        patch = body.model_dump(mode="json", exclude_unset=True)
-        updated = remnants.update(remnant_id, patch)
+        try:
+            updated = remnants.update(remnant_id, body.to_normalized_patch())
+        except RemnantConflictError as exc:
+            raise HTTPException(409, str(exc))
         if updated is None:
-            raise HTTPException(404, "Không tìm thấy mảnh vải dư")
+            raise HTTPException(404, "Không tìm thấy mảnh vải")
         return updated
 
     @app.delete("/api/v1/remnants/{remnant_id}", status_code=204)
     def delete_remnant(remnant_id: str):
         if not remnants.delete(remnant_id):
-            raise HTTPException(404, "Không tìm thấy mảnh vải dư")
+            raise HTTPException(404, "Không tìm thấy mảnh vải")
         return Response(status_code=204)
 
     @app.post("/api/v1/remnants/{remnant_id}/fit")

@@ -1,0 +1,103 @@
+.page {
+  padding: 24px;
+  max-width: 1450px;
+  margin: auto;
+}
+.page h1 {
+  font-size: 2rem;
+  margin: 0 0 8px;
+}
+.page p {
+  line-height: 1.6;
+}
+.grid {
+  display: grid;
+  grid-template-columns: minmax(230px, 1fr) minmax(0, 2fr);
+  gap: 18px;
+  margin: 20px 0;
+}
+.card {
+  padding: 18px;
+  border: 1px solid #cbd1ce;
+  background: white;
+  border-radius: 10px;
+  min-width: 0;
+}
+.fields {
+  display: grid;
+  gap: 12px;
+}
+.fields label {
+  display: grid;
+  gap: 5px;
+}
+.page input:not([type='range']),
+.page select {
+  padding: 9px;
+  border: 1px solid #a9b4b3;
+  border-radius: 5px;
+  background: white;
+  color: #192b40;
+  max-width: 100%;
+}
+.actions {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin: 12px 0;
+}
+.page button {
+  cursor: pointer;
+  padding: 9px 13px;
+  border: 1px solid #a9b4b3;
+  color: #172e55;
+  background: #f0f4f3;
+  border-radius: 5px;
+}
+.page button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 12px;
+  margin: 14px 0;
+}
+.stat {
+  padding: 14px;
+  background: #eef2ea;
+  border-radius: 8px;
+}
+.stat strong {
+  display: block;
+  font-size: 1.5rem;
+  margin-top: 8px;
+  overflow-wrap: anywhere;
+}
+.table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.table td,
+.table th {
+  padding: 8px;
+  border-bottom: 1px solid #ddd;
+  text-align: left;
+}
+.note {
+  color: #52636c;
+  font-size: 0.9rem;
+}
+@media (max-width: 800px) {
+  .page {
+    padding: 16px;
+  }
+  .grid {
+    grid-template-columns: 1fr;
+  }
+  .table {
+    display: block;
+    overflow-x: auto;
+  }
+}

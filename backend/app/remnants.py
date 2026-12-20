@@ -1,8 +1,11 @@
-"""Kho mảnh vải dư lưu SQLite và bộ thử rập phụ kiện ONE MORE LIFE trên vùng chữ nhật đã đo."""
+"""Kho mảnh vải dư SQLite (dùng chung Web Digital Fabric Passport & App Android)
+và bộ thử rập phụ kiện ONE MORE LIFE trên vùng chữ nhật đã đo.
+"""
 import math
 import sqlite3
 import threading
 import uuid
+from contextlib import closing
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -36,6 +39,10 @@ ACCESSORY_TEMPLATES: list[dict] = [
 _TEMPLATES_BY_ID = {t["id"]: t for t in ACCESSORY_TEMPLATES}
 
 
+class RemnantConflictError(Exception):
+    """Lỗi xung đột trạng thái (ví dụ đổi từ 'used' sang trạng thái khác)."""
+
+
 def get_template(template_id: str) -> dict | None:
     return _TEMPLATES_BY_ID.get(template_id)
 
@@ -44,7 +51,9 @@ def _now() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
-def _prune_free_rects(rects: list[tuple[float, float, float, float]]) -> list[tuple[float, float, float, float]]:
+def _prune_free_rects(
+    rects: list[tuple[float, float, float, float]],
+) -> list[tuple[float, float, float, float]]:
     """Loại bỏ hình chữ nhật trống bị chứa hoàn toàn trong hình chữ nhật trống khác."""
     kept: list[tuple[float, float, float, float]] = []
     n = len(rects)
@@ -57,7 +66,6 @@ def _prune_free_rects(rects: list[tuple[float, float, float, float]]) -> list[tu
                 continue
             bx, by, bw, bh = rects[j]
             if bx <= ax + EPS and by <= ay + EPS and bx + bw >= ax2 - EPS and by + bh >= ay2 - EPS:
-                # Nếu bằng nhau hoàn toàn, chỉ giữ phần tử có chỉ số nhỏ hơn.
                 if (
                     abs(bx - ax) <= EPS
                     and abs(by - ay) <= EPS
@@ -93,20 +101,15 @@ def _split_free_rects(
         if bx2 <= fx + EPS or bx1 >= fx2 - EPS or by2 <= fy + EPS or by1 >= fy2 - EPS:
             new_rects.append((fx, fy, fw, fh))
             continue
-        # Phía trái
         if bx1 > fx + EPS:
             new_rects.append((fx, fy, bx1 - fx, fh))
-        # Phía phải
         if bx2 < fx2 - EPS:
             new_rects.append((bx2, fy, fx2 - bx2, fh))
-        # Phía dưới
         if by1 > fy + EPS:
             new_rects.append((fx, fy, fw, by1 - fy))
-        # Phía trên
         if by2 < fy2 - EPS:
             new_rects.append((fx, by2, fw, fy2 - by2))
 
-    # Lọc bỏ các vùng quá nhỏ không ích gì
     new_rects = [r for r in new_rects if r[2] > EPS and r[3] > EPS]
     return _prune_free_rects(new_rects)
 
@@ -128,7 +131,7 @@ def _find_best_rect(
                     short_side = min(fw - ow, fh - oh)
                     long_side = max(fw - ow, fh - oh)
                     score = (short_side, long_side, fy, fx)
-                else:  # "bl"
+                else:
                     score = (fy, fx, min(fw - ow, fh - oh))
                 if best_score is None or score < best_score:
                     best_score = score
@@ -176,7 +179,6 @@ def fit_template_in_rect(
             "reason": "Chưa xác nhận vùng hình chữ nhật khả dụng",
         }
 
-    # Mở rộng danh sách mảnh cho 1 bộ
     base_items: list[dict] = []
     for p in template["pieces"]:
         for _ in range(p["quantity"]):
@@ -197,7 +199,7 @@ def fit_template_in_rect(
 
     best_products = 0
     best_pieces: list[dict] = []
-    max_products = 500  # giới hạn an toàn cho các mảnh dư lớn bất thường
+    max_products = 500
 
     for ordered_items in orderings:
         for strategy in strategies:
@@ -229,7 +231,6 @@ def fit_template_in_rect(
                     trial_free = _split_free_rects(trial_free, pos, length_mm, width_mm, GAP)
                 if not ok:
                     break
-                # Chỉ giữ bộ khi đủ định mức và thoả kiểm tra hình học
                 candidate_all = placed_all + trial_placed
                 if not _verify_rect_layout(candidate_all, length_mm, width_mm):
                     break
@@ -286,19 +287,21 @@ class RemnantStore:
         return conn
 
     def _init_db(self) -> None:
-        with self.lock, self._connect() as conn:
+        with self.lock, closing(self._connect()) as conn:
             conn.execute(
                 """
                 CREATE TABLE IF NOT EXISTS remnants (
                     id TEXT PRIMARY KEY,
-                    label TEXT NOT NULL,
+                    name TEXT NOT NULL,
                     material TEXT NOT NULL,
-                    color TEXT NOT NULL,
-                    length_mm REAL NOT NULL,
-                    width_mm REAL NOT NULL,
-                    status TEXT NOT NULL,
-                    measurement_confirmed INTEGER NOT NULL,
-                    rectangular_usable INTEGER NOT NULL,
+                    color TEXT NOT NULL DEFAULT '',
+                    location TEXT NOT NULL DEFAULT '',
+                    length REAL NOT NULL,
+                    width REAL NOT NULL,
+                    source TEXT NOT NULL DEFAULT '',
+                    status TEXT NOT NULL DEFAULT 'available',
+                    measurement_confirmed INTEGER NOT NULL DEFAULT 1,
+                    rectangular_usable INTEGER NOT NULL DEFAULT 1,
                     job_id TEXT,
                     notes TEXT,
                     created_at TEXT NOT NULL,
@@ -309,17 +312,23 @@ class RemnantStore:
             conn.commit()
 
     def _row_to_dict(self, row: sqlite3.Row, include_fits: bool = False) -> dict:
-        length_mm = float(row["length_mm"])
-        width_mm = float(row["width_mm"])
+        length_mm = float(row["length"])
+        width_mm = float(row["width"])
         rectangular_usable = bool(row["rectangular_usable"])
+        name = row["name"]
         data = {
             "id": row["id"],
-            "label": row["label"],
+            "name": name,
+            "label": name,
             "material": row["material"],
             "color": row["color"],
+            "location": row["location"],
+            "length": length_mm,
             "length_mm": length_mm,
+            "width": width_mm,
             "width_mm": width_mm,
             "area_mm2": round(length_mm * width_mm, 3),
+            "source": row["source"],
             "status": row["status"],
             "measurement_confirmed": bool(row["measurement_confirmed"]),
             "rectangular_usable": rectangular_usable,
@@ -352,25 +361,30 @@ class RemnantStore:
     def create(self, payload: dict) -> dict:
         remnant_id = uuid.uuid4().hex
         ts = _now()
-        with self.lock, self._connect() as conn:
+        name = payload.get("name") or payload.get("label")
+        length = float(payload.get("length") if payload.get("length") is not None else payload["length_mm"])
+        width = float(payload.get("width") if payload.get("width") is not None else payload["width_mm"])
+        with self.lock, closing(self._connect()) as conn:
             conn.execute(
                 """
                 INSERT INTO remnants (
-                    id, label, material, color, length_mm, width_mm, status,
-                    measurement_confirmed, rectangular_usable, job_id, notes,
+                    id, name, material, color, location, length, width, source,
+                    status, measurement_confirmed, rectangular_usable, job_id, notes,
                     created_at, updated_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     remnant_id,
-                    payload["label"],
+                    name,
                     payload["material"],
-                    payload["color"],
-                    float(payload["length_mm"]),
-                    float(payload["width_mm"]),
-                    payload["status"],
-                    1 if payload["measurement_confirmed"] else 0,
-                    1 if payload["rectangular_usable"] else 0,
+                    payload.get("color") or "",
+                    payload.get("location") or "",
+                    length,
+                    width,
+                    payload.get("source") or "",
+                    payload.get("status") or "available",
+                    1 if payload.get("measurement_confirmed") else 0,
+                    1 if payload.get("rectangular_usable") else 0,
                     payload.get("job_id"),
                     payload.get("notes"),
                     ts,
@@ -393,20 +407,22 @@ class RemnantStore:
             clauses.append("status = ?")
             params.append(status)
         if job_id:
-            clauses.append("job_id = ?")
-            params.append(job_id)
+            clauses.append("(job_id = ? OR source = ?)")
+            params.extend([job_id, job_id])
         if q:
             like = f"%{q.strip()}%"
-            clauses.append("(label LIKE ? OR material LIKE ? OR color LIKE ? OR COALESCE(notes, '') LIKE ?)")
-            params.extend([like, like, like, like])
+            clauses.append(
+                "(name LIKE ? OR material LIKE ? OR color LIKE ? OR location LIKE ? OR source LIKE ? OR COALESCE(notes, '') LIKE ?)"
+            )
+            params.extend([like, like, like, like, like, like])
         where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
-        sql = f"SELECT * FROM remnants {where} ORDER BY created_at DESC"
-        with self.lock, self._connect() as conn:
+        sql = f"SELECT * FROM remnants {where} ORDER BY rowid DESC"
+        with self.lock, closing(self._connect()) as conn:
             rows = conn.execute(sql, params).fetchall()
         return [self._row_to_dict(row, include_fits=False) for row in rows]
 
     def get(self, remnant_id: str, include_fits: bool = True) -> dict | None:
-        with self.lock, self._connect() as conn:
+        with self.lock, closing(self._connect()) as conn:
             row = conn.execute("SELECT * FROM remnants WHERE id = ?", (remnant_id,)).fetchone()
         if row is None:
             return None
@@ -416,46 +432,54 @@ class RemnantStore:
         if not patch:
             return self.get(remnant_id, include_fits=True)
         allowed = {
-            "label",
+            "name",
             "material",
             "color",
-            "length_mm",
-            "width_mm",
+            "location",
+            "length",
+            "width",
+            "source",
             "status",
             "measurement_confirmed",
             "rectangular_usable",
             "job_id",
             "notes",
         }
-        sets: list[str] = []
-        params: list = []
-        for key, value in patch.items():
-            if key not in allowed:
-                continue
-            if key in ("measurement_confirmed", "rectangular_usable"):
-                value = 1 if value else 0
-            elif key in ("length_mm", "width_mm"):
-                value = float(value)
-            sets.append(f"{key} = ?")
-            params.append(value)
-        if not sets:
+        filtered = {k: v for k, v in patch.items() if k in allowed}
+        if not filtered:
             return self.get(remnant_id, include_fits=True)
-        sets.append("updated_at = ?")
-        params.append(_now())
-        params.append(remnant_id)
-        with self.lock, self._connect() as conn:
-            cur = conn.execute(
-                f"UPDATE remnants SET {', '.join(sets)} WHERE id = ?",
-                params,
-            )
-            conn.commit()
-            if cur.rowcount == 0:
+
+        with self.lock, closing(self._connect()) as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            current = conn.execute("SELECT status FROM remnants WHERE id = ?", (remnant_id,)).fetchone()
+            if current is None:
                 return None
+            if (
+                current["status"] == "used"
+                and "status" in filtered
+                and filtered["status"] != "used"
+            ):
+                raise RemnantConflictError("Mảnh đã sử dụng")
+
+            sets: list[str] = []
+            params: list = []
+            for key, value in filtered.items():
+                if key in ("measurement_confirmed", "rectangular_usable"):
+                    value = 1 if value else 0
+                elif key in ("length", "width"):
+                    value = float(value)
+                sets.append(f"{key} = ?")
+                params.append(value)
+            sets.append("updated_at = ?")
+            params.append(_now())
+            params.append(remnant_id)
+            conn.execute(f"UPDATE remnants SET {', '.join(sets)} WHERE id = ?", params)
+            conn.commit()
             row = conn.execute("SELECT * FROM remnants WHERE id = ?", (remnant_id,)).fetchone()
         return self._row_to_dict(row, include_fits=True)
 
     def delete(self, remnant_id: str) -> bool:
-        with self.lock, self._connect() as conn:
+        with self.lock, closing(self._connect()) as conn:
             cur = conn.execute("DELETE FROM remnants WHERE id = ?", (remnant_id,))
             conn.commit()
             return cur.rowcount > 0

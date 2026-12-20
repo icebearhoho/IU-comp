@@ -100,3 +100,24 @@
     display: none;
   }
 }
+
+.nav {
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+.link {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+@media (max-width: 1100px) {
+  .right {
+    display: none;
+  }
+  .header {
+    gap: 10px;
+  }
+  .nav {
+    flex: 1;
+  }
+}
